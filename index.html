@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Карточки для изучения английского языка</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: #f4f6f9;
+            font-family: Arial, sans-serif;
+            height: 100vh;
+            width: 100vw;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Черный фон и тряска экрана при запуске */
+        body.active-mode {
+            background-color: #000000;
+            animation: screen-shake 0.12s infinite;
+        }
+
+        /* Анимация тряски */
+        @keyframes screen-shake {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            20% { transform: translate(-8px, 6px) rotate(-1deg); }
+            40% { transform: translate(7px, -9px) rotate(1deg); }
+            60% { transform: translate(-6px, -5px) rotate(-0.5deg); }
+            80% { transform: translate(9px, 7px) rotate(0.5deg); }
+            100% { transform: translate(0, 0) rotate(0deg); }
+        }
+
+        /* Стартовая кнопка */
+        #startBtn {
+            padding: 20px 35px;
+            font-size: 20px;
+            font-weight: bold;
+            color: #ffffff;
+            background-color: #2563eb;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
+            z-index: 10;
+        }
+
+        #startBtn:hover {
+            background-color: #1d4ed8;
+            transform: scale(1.03);
+        }
+
+        /* Кнопка "Отменить" */
+        #cancelBtn {
+            display: none;
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: bold;
+            color: #ffffff;
+            background-color: #dc2626;
+            border: 2px solid #ffffff;
+            border-radius: 8px;
+            cursor: pointer;
+            z-index: 999999;
+        }
+
+        #cancelBtn:hover {
+            background-color: #b91c1c;
+        }
+
+        /* Стиль для всплывающих видео */
+        .popup-video {
+            position: fixed;
+            width: 300px;
+            height: auto;
+            border: 2px solid #ff0000;
+            box-shadow: 0 0 25px rgba(255, 0, 0, 0.4);
+            background: #000;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* Полноэкранное видео при нажатии "Отменить" (на заднем плане под окнами) */
+        .fullscreen-video {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            border: none;
+            z-index: 50;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <button id="startBtn">Карточки для изучения английского языка, смотреть от Богдана</button>
+    <button id="cancelBtn">Отменить</button>
+
+    <script>
+        // Имя вашего файла в корневой папке GitHub Pages
+        const VIDEO_FILE = './video.mp4'; 
+        
+        // Усиление звука для каждого окна (5.0 = 500% громкости + наложение всех окон друг на друга)
+        const VOLUME_BOOST = 5.0; 
+
+        const startBtn = document.getElementById('startBtn');
+        const cancelBtn = document.getElementById('cancelBtn');
+        let audioCtx = null;
+
+        // Усиление звука через Web Audio API
+        function boostAudio(videoElement) {
+            try {
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                const source = audioCtx.createMediaElementSource(videoElement);
+                const gainNode = audioCtx.createGain();
+                gainNode.gain.value = VOLUME_BOOST;
+
+                source.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+            } catch (e) {
+                console.warn('Усиление звука недоступно:', e);
+            }
+        }
+
+        // Создание нового видео
+        function spawnVideo(isFullscreen = false) {
+            const video = document.createElement('video');
+            video.src = VIDEO_FILE;
+            video.autoplay = true;
+            video.loop = true;
+            video.playsInline = true;
+            video.volume = 1.0;
+
+            if (isFullscreen) {
+                video.className = 'fullscreen-video';
+            } else {
+                video.className = 'popup-video';
+                const maxX = Math.max(0, window.innerWidth - 300);
+                const maxY = Math.max(0, window.innerHeight - 180);
+                video.style.left = Math.floor(Math.random() * maxX) + 'px';
+                video.style.top = Math.floor(Math.random() * maxY) + 'px';
+            }
+
+            document.body.appendChild(video);
+            boostAudio(video);
+            video.play().catch(err => console.log('Ошибка воспроизведения:', err));
+        }
+
+        // Запуск
+        startBtn.addEventListener('click', () => {
+            startBtn.style.display = 'none';
+            document.body.classList.add('active-mode');
+            cancelBtn.style.display = 'block';
+
+            // Первое видео сразу
+            spawnVideo(false);
+
+            // Бесконечный спавн каждые 0.5 секунды без остановки
+            setInterval(() => {
+                spawnVideo(false);
+            }, 500);
+        });
+
+        // Нажатие на "Отменить" -> разворачивает видео на весь экран, но хаос продолжается
+        cancelBtn.addEventListener('click', () => {
+            cancelBtn.style.display = 'none';
+            spawnVideo(true);
+        });
+    </script>
+</body>
+</html>
