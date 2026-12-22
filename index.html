@@ -22,13 +22,11 @@
             justify-content: center;
         }
 
-        /* Черный фон и тряска экрана при запуске */
         body.active-mode {
             background-color: #000000;
             animation: screen-shake 0.12s infinite;
         }
 
-        /* Анимация тряски */
         @keyframes screen-shake {
             0% { transform: translate(0, 0) rotate(0deg); }
             20% { transform: translate(-8px, 6px) rotate(-1deg); }
@@ -38,10 +36,9 @@
             100% { transform: translate(0, 0) rotate(0deg); }
         }
 
-        /* Стартовая кнопка */
         #startBtn {
-            padding: 20px 35px;
-            font-size: 20px;
+            padding: 20px 30px;
+            font-size: 18px;
             font-weight: bold;
             color: #ffffff;
             background-color: #2563eb;
@@ -50,14 +47,9 @@
             cursor: pointer;
             box-shadow: 0 4px 15px rgba(37, 99, 235, 0.4);
             z-index: 10;
+            max-width: 90vw;
         }
 
-        #startBtn:hover {
-            background-color: #1d4ed8;
-            transform: scale(1.03);
-        }
-
-        /* Кнопка "Отменить" */
         #cancelBtn {
             display: none;
             position: fixed;
@@ -74,33 +66,15 @@
             z-index: 999999;
         }
 
-        #cancelBtn:hover {
-            background-color: #b91c1c;
-        }
-
-        /* Стиль для всплывающих видео */
-        .popup-video {
-            position: fixed;
-            width: 300px;
-            height: auto;
-            border: 2px solid #ff0000;
-            box-shadow: 0 0 25px rgba(255, 0, 0, 0.4);
-            background: #000;
-            pointer-events: none;
-            z-index: 100;
-        }
-
-        /* Полноэкранное видео при нажатии "Отменить" (на заднем плане под окнами) */
-        .fullscreen-video {
+        #chaosCanvas {
+            display: none;
             position: fixed;
             top: 0;
             left: 0;
             width: 100vw;
             height: 100vh;
-            object-fit: cover;
-            border: none;
-            z-index: 50;
             pointer-events: none;
+            z-index: 100;
         }
     </style>
 </head>
@@ -108,83 +82,116 @@
 
     <button id="startBtn">Карточки для изучения английского языка, смотреть от Богдана</button>
     <button id="cancelBtn">Отменить</button>
+    <canvas id="chaosCanvas"></canvas>
 
     <script>
-        // Имя вашего файла в корневой папке GitHub Pages
-        const VIDEO_FILE = './video.mp4'; 
-        
-        // Усиление звука для каждого окна (5.0 = 500% громкости + наложение всех окон друг на друга)
-        const VOLUME_BOOST = 5.0; 
+        const VIDEO_FILE = './video.mp4';
+        const VOLUME_BOOST = 5.0; // Усиление звука в 5 раз
+        const MAX_AUDIO_LAYERS = 6; // Максимум 6 одновременных звуковых дорожек (чтобы телефон не вылетал)
 
         const startBtn = document.getElementById('startBtn');
         const cancelBtn = document.getElementById('cancelBtn');
+        const canvas = document.getElementById('chaosCanvas');
+        const ctx = canvas.getContext('2d');
+
         let audioCtx = null;
+        let mainVideo = null;
+        let audioPlayers = [];
+        let popups = [];
+        let isFullscreen = false;
 
-        // Усиление звука через Web Audio API
-        function boostAudio(videoElement) {
-            try {
-                if (!audioCtx) {
-                    const AudioContext = window.AudioContext || window.webkitAudioContext;
-                    audioCtx = new AudioContext();
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Создаем один видеопоток для картинки и до 6 потоков для наложения звука
+        function createBoostedStream(muted = false) {
+            const v = document.createElement('video');
+            v.src = VIDEO_FILE;
+            v.loop = true;
+            v.playsInline = true;
+            v.muted = muted;
+            v.volume = 1.0;
+
+            if (!muted && audioCtx) {
+                try {
+                    const source = audioCtx.createMediaElementSource(v);
+                    const gain = audioCtx.createGain();
+                    gain.gain.value = VOLUME_BOOST;
+                    source.connect(gain);
+                    gain.connect(audioCtx.destination);
+                } catch (e) {
+                    console.warn(e);
                 }
-                if (audioCtx.state === 'suspended') {
-                    audioCtx.resume();
-                }
+            }
 
-                const source = audioCtx.createMediaElementSource(videoElement);
-                const gainNode = audioCtx.createGain();
-                gainNode.gain.value = VOLUME_BOOST;
+            v.play().catch(err => console.log('Ошибка воспроизведения:', err));
+            return v;
+        }
 
-                source.connect(gainNode);
-                gainNode.connect(audioCtx.destination);
-            } catch (e) {
-                console.warn('Усиление звука недоступно:', e);
+        function addPopup() {
+            // На телефоне делаем окна поменьше, чтобы красиво заполняли экран
+            const isMobile = canvas.width < 600;
+            const w = isMobile ? 160 : 300;
+            const h = isMobile ? 100 : 180;
+
+            const x = Math.floor(Math.random() * Math.max(0, canvas.width - w));
+            const y = Math.floor(Math.random() * Math.max(0, canvas.height - h));
+            popups.push({ x, y, w, h });
+
+            if (popups.length > 200) {
+                popups.shift();
+            }
+
+            // Добавляем новый слой звука, пока не достигнем безопасного лимита
+            if (audioPlayers.length < MAX_AUDIO_LAYERS) {
+                audioPlayers.push(createBoostedStream(false));
             }
         }
 
-        // Создание нового видео
-        function spawnVideo(isFullscreen = false) {
-            const video = document.createElement('video');
-            video.src = VIDEO_FILE;
-            video.autoplay = true;
-            video.loop = true;
-            video.playsInline = true;
-            video.volume = 1.0;
-
-            if (isFullscreen) {
-                video.className = 'fullscreen-video';
-            } else {
-                video.className = 'popup-video';
-                const maxX = Math.max(0, window.innerWidth - 300);
-                const maxY = Math.max(0, window.innerHeight - 180);
-                video.style.left = Math.floor(Math.random() * maxX) + 'px';
-                video.style.top = Math.floor(Math.random() * maxY) + 'px';
+        function renderLoop() {
+            if (mainVideo && mainVideo.readyState >= 2) {
+                if (isFullscreen) {
+                    ctx.drawImage(mainVideo, 0, 0, canvas.width, canvas.height);
+                }
+                for (let i = 0; i < popups.length; i++) {
+                    const p = popups[i];
+                    ctx.drawImage(mainVideo, p.x, p.y, p.w, p.h);
+                    ctx.strokeStyle = '#ff0000';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(p.x, p.y, p.w, p.h);
+                }
             }
-
-            document.body.appendChild(video);
-            boostAudio(video);
-            video.play().catch(err => console.log('Ошибка воспроизведения:', err));
+            requestAnimationFrame(renderLoop);
         }
 
-        // Запуск
         startBtn.addEventListener('click', () => {
             startBtn.style.display = 'none';
             document.body.classList.add('active-mode');
             cancelBtn.style.display = 'block';
+            canvas.style.display = 'block';
 
-            // Первое видео сразу
-            spawnVideo(false);
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
 
-            // Бесконечный спавн каждые 0.5 секунды без остановки
-            setInterval(() => {
-                spawnVideo(false);
-            }, 500);
+            // Основное видео для картинки (без звука, чтобы не дублировать)
+            mainVideo = createBoostedStream(true);
+
+            addPopup();
+            renderLoop();
+
+            setInterval(addPopup, 500);
         });
 
-        // Нажатие на "Отменить" -> разворачивает видео на весь экран, но хаос продолжается
         cancelBtn.addEventListener('click', () => {
             cancelBtn.style.display = 'none';
-            spawnVideo(true);
+            isFullscreen = true;
         });
     </script>
 </body>
